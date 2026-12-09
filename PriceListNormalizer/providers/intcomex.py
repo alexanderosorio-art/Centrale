@@ -33,6 +33,16 @@ def leer_intcomex_xlsx(archivo):
     bruto = leer_hoja_xlsx_con_datos(archivo)
     if bruto.empty:
         raise ValueError('La primera hoja de Intcomex no contiene datos.')
+    for i, fila in bruto.iterrows():
+        cols = [normalizar_texto_columna(v) for v in fila]
+        if (LOGITECH - {'SKU XCL'}).issubset(cols) and 'SKU XCL' not in cols:
+            posicion = cols.index('LOGITECH PART NUMBER') - 1
+            if posicion >= 0 and (pd.isna(fila.iloc[posicion]) or not str(fila.iloc[posicion]).strip()):
+                codigos = bruto.iloc[i + 1:, posicion].dropna().astype(str).str.strip()
+                codigos = codigos[codigos.ne('')]
+                if not codigos.empty and codigos.str.fullmatch(r'(?:[A-Z]{2}\d{3}LOG\d+|\d{9})').all():
+                    bruto.iat[i, posicion] = 'SKU XCL'
+                    break
     # Hikvision también separa el precio neto en la segunda fila del encabezado.
     for i in range(len(bruto) - 1):
         fila = [normalizar_texto_columna(v) for v in bruto.iloc[i]]
@@ -49,6 +59,7 @@ def leer_intcomex_xlsx(archivo):
                       and ASUS_PRECIOS.intersection({normalizar_texto_columna(v) for v in fila}))
                   or HIKVISION.issubset({normalizar_texto_columna(v) for v in fila})
                   or TPLINK.issubset({normalizar_texto_columna(v) for v in fila})
+                  or LOGITECH.issubset({normalizar_texto_columna(v) for v in fila})
                   or PRECIOS_TOP.issubset({normalizar_texto_columna(v) for v in fila})
                   or DELL.issubset({normalizar_texto_columna(v) for v in fila})
                   or HP_SEMANAL.issubset({normalizar_texto_columna(v) for v in fila})
