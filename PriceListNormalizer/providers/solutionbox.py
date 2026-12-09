@@ -42,6 +42,12 @@ def leer_solutionbox(archivo, fecha, moneda, hojas_seleccionadas=None):
             codigo = pn if pn is not None else buscar('PRODUCT')
             precio = buscar('PRECIO LISTA', 'VALOR', 'PRECIO UNITARIO US$NETO',
                             'PRECIO UNITARIO US$', 'PRECIO USD (NETO)')
+            if precio is None and pn is not None and {'MODELO', 'DESCRIPCION AMPLIADA', 'STOCK'}.issubset(columnas):
+                promociones = [i for c, i in columnas.items() if re.fullmatch(
+                    r'PROMOCION (?:ENERO|FEBRERO|MARZO|ABRIL|MAYO|JUNIO|JULIO|AGOSTO|SEPTIEMBRE|OCTUBRE|NOVIEMBRE|DICIEMBRE) \d{4}', c)]
+                if len(promociones) > 1:
+                    raise ValueError('SolutionBox eKit: varias columnas de promoción; confirma cuál utilizar.')
+                precio = promociones[0] if promociones else None
             stock = buscar('STOCK', 'STOCK DISPONIBLE', 'CANTIDAD', 'DISPONIBILIDAD')
             nombre = buscar('DESCRIPCION AMPLIADA', 'DESCRIPCION', 'COMMENT', 'MODELO')
             if all(c is not None for c in (codigo, precio, stock, nombre)):
@@ -123,3 +129,4 @@ def leer(archivo, fecha, moneda, permitir_pn=False, hojas_seleccionadas=None):
     if archivo.name.lower().endswith('.pdf'):
         return leer_solutionbox_pdf(archivo, fecha, moneda)
     return leer_solutionbox(archivo, fecha, moneda, hojas_seleccionadas)
+
