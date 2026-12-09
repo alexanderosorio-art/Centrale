@@ -71,6 +71,30 @@ with patch('streamlit.file_uploader', return_value=st.session_state.get('_files'
         self.assertFalse(app.exception)
         self.assertEqual(len(app.session_state['lote'][1]), 2)
 
+    def test_clear_uploaded_lists_and_result_preserves_bases(self):
+        source = Path(__file__).resolve().parents[1] / 'app.py'
+        wrapper = f'''import streamlit as st
+from unittest.mock import patch
+from pathlib import Path
+def uploaded(*args, **kwargs):
+    return st.session_state.get('_files', []) if kwargs.get('key') == 'carga_listas_0' else []
+with patch('streamlit.file_uploader', side_effect=uploaded):
+    exec(compile(Path({str(source)!r}).read_text(encoding='utf-8'), {str(source)!r}, 'exec'))
+'''
+        app = AppTest.from_string(wrapper, default_timeout=20).run()
+        self.assertTrue(app.button(key='limpiar_listas').disabled)
+        app.session_state['_files'] = [excel(PLANTILLAS['Intcomex'], [['A', 12, 3]], name='Intcomex.xlsx')]
+        app.run()
+        app.button(key='procesar_listas').click().run()
+        self.assertIn('lote', app.session_state)
+        app.session_state['bases_codigos'] = {'conservar': 'base de usuario'}
+        app.button(key='limpiar_listas').click().run()
+        self.assertFalse(app.exception)
+        self.assertNotIn('lote', app.session_state)
+        self.assertEqual(app.session_state['version_carga_listas'], 1)
+        self.assertEqual(app.session_state['bases_codigos'], {'conservar': 'base de usuario'})
+        self.assertTrue(app.button(key='limpiar_listas').disabled)
+
 
 if __name__ == '__main__':
     unittest.main()

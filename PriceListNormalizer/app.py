@@ -86,9 +86,24 @@ if modo == 'Lista de stock':
                     boton_copiar_excel(final_stock)
     st.stop()
 st.subheader('1. Agrega tus listas')
+
+
+def limpiar_listas():
+    # Cambiar la clave reinicia el cargador sin modificar su valor directamente.
+    st.session_state['version_carga_listas'] = st.session_state.get('version_carga_listas', 0) + 1
+    for clave in list(st.session_state):
+        if clave in ('lote', 'firma_lote', 'archivos_deteccion', 'usar_vigencia_seleccionada') or clave.startswith(('hojas_proveedor_', 'editor_conflictos_', 'resolver_')):
+            del st.session_state[clave]
+
+
 archivos = st.file_uploader('Subir listas de precios del mismo proveedor',
-                           type=['xlsx', 'xls', 'csv', 'pdf'], accept_multiple_files=True, help=AYUDA_ARCHIVOS)
+                           type=['xlsx', 'xls', 'csv', 'pdf'], accept_multiple_files=True, help=AYUDA_ARCHIVOS,
+                           key=f"carga_listas_{st.session_state.get('version_carga_listas', 0)}")
 archivos = list(archivos)
+st.markdown('<style>.st-key-limpiar_listas button { min-height: 3rem; }</style>', unsafe_allow_html=True)
+st.button('Limpiar listas', key='limpiar_listas', icon='🗑️', width='stretch',
+          disabled=not archivos, on_click=limpiar_listas,
+          help='Retira todos los archivos cargados y limpia el resultado para comenzar una nueva lista.')
 if archivos:
     st.caption(f'{len(archivos)} archivo(s) cargado(s) · {sum(a.size if hasattr(a, "size") else len(a.getvalue()) for a in archivos) / 1048576:.1f} MB en total')
 else:
