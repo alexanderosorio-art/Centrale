@@ -394,6 +394,31 @@ def leer(archivo, fecha, moneda, permitir_pn=False, hojas_seleccionadas=None):
         seleccionadas = nombres if hojas_seleccionadas is None else hojas_seleccionadas
         for nombre in seleccionadas:
             bruto_lenovo = leer_hoja_xlsx_con_datos(archivo, nombre)
+            for _, fila in bruto_lenovo.iterrows():
+                encabezados = {normalizar_texto_columna(v) for v in fila}
+                tp_diciembre = {'PRODUCT ID', 'MPN', 'PRODUCT NAME TRAX', 'STOCK', 'PRECIO REGULAR', 'PRECIO PROMO USD'}
+                hp_impresion = {'SKU', 'MPN', 'MODELO', 'STOCK', 'PRECIO NETO', 'TRANSITO'}
+                if tp_diciembre.issubset(encabezados) or hp_impresion.issubset(encabezados):
+                    from dataclasses import replace
+                    tp = tp_diciembre.issubset(encabezados)
+                    reglas = replace(REGLAS,
+                        precios=('PRECIO REGULAR',) if tp else ('PRECIO NETO',),
+                        ofertas=('PRECIO PROMO USD',) if tp else (), preferir_oferta=tp,
+                        descripcion_exacta='PRODUCT NAME TRAX' if tp else 'MODELO',
+                        stock_estricto=True, lectura_acotada=True)
+                    resultado, leidos, detalle = leer_tablas(archivo, fecha, 'USD', permitir_pn, seleccionadas, reglas=reglas)
+                    if tp:
+                        marcas = {}
+                        cols = [normalizar_texto_columna(v) for v in fila]
+                        if 'MANUF BRAND' in cols:
+                            for _, registro in bruto_lenovo.iloc[fila.name + 1:].iterrows():
+                                codigo = str(registro.iloc[cols.index('PRODUCT ID')]).strip()
+                                marca = registro.iloc[cols.index('MANUF BRAND')]
+                                if pd.notna(marca):
+                                    marcas[codigo] = str(marca).strip()
+                            resultado['brand'] = resultado.provider_code.map(marcas).fillna('')
+                    resultado.attrs['currency_policy'] = 'USD_ONLY'
+                    return resultado, leidos, detalle + ('. TP-Link: menor precio positivo regular/promoción USD; valor CLP excluido.' if tp else '. HP Impresión: Precio neto USD y solo Stock; tránsito excluido. Nombre desde Modelo, sin inferir marca.')
             es_lenovo = any(
                 {'SKU', 'P/N', 'DESCRIPCION', 'STOCK'}.issubset({normalizar_texto_columna(v) for v in fila})
                 and {'PRECIO NORMAL USD$', 'USD$ SIN IVA'}.intersection({normalizar_texto_columna(v) for v in fila})
