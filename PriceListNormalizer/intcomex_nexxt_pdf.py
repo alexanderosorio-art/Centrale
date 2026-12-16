@@ -16,7 +16,12 @@ def leer_nexxt_pdf(archivo, fecha):
             texto = pagina.extract_text() or ''
             for tabla in pagina.extract_tables():
                 for fila in tabla:
-                    if [normalizar_texto_columna(v) for v in fila] == ENCABEZADOS:
+                    titulos = [normalizar_texto_columna(v) for v in fila]
+                    variante = (len(titulos) == 7 and titulos[0] == 'ITEM'
+                                and titulos[1:5] == ENCABEZADOS[1:5]
+                                and titulos[5].replace(' ', '') == 'TRANSITO'
+                                and titulos[6] == 'PRECIO')
+                    if titulos == ENCABEZADOS or variante:
                         reconocida = True
                         vigencia = re.search(r'Validez\s*(\d{2}-\d{2}-\d{4})', texto, re.I)
                         if vigencia:
