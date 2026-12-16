@@ -407,6 +407,14 @@ def leer(archivo, fecha, moneda, permitir_pn=False, hojas_seleccionadas=None):
             bruto_lenovo = leer_hoja_xlsx_con_datos(archivo, nombre)
             for _, fila in bruto_lenovo.iterrows():
                 encabezados = {normalizar_texto_columna(v) for v in fila}
+                razer_deal = {'MPN', 'SKU INTCOMEX', 'DESCRIPCION', 'STOCK ACTUAL', 'COSTO NORMAL', 'COSTO DEAL', 'UNIDADES A COMPRAR'}
+                if razer_deal.issubset(encabezados):
+                    from dataclasses import replace
+                    reglas = replace(REGLAS, codigos=('SKU INTCOMEX',),
+                        precios=('COSTO NORMAL',), stocks=('STOCK ACTUAL',),
+                        descripcion_exacta='DESCRIPCION', stock_estricto=True, lectura_acotada=True)
+                    resultado, leidos, detalle = leer_tablas(archivo, fecha, moneda, permitir_pn, seleccionadas, reglas=reglas)
+                    return resultado, leidos, detalle + '. Razer: Costo normal y Stock actual; Costo Deal condicionado a Unidades a comprar excluido. Confirma la moneda seleccionada.'
                 tp_diciembre = {'PRODUCT ID', 'MPN', 'PRODUCT NAME TRAX', 'STOCK', 'PRECIO REGULAR', 'PRECIO PROMO USD'}
                 hp_impresion = {'SKU', 'MPN', 'MODELO', 'STOCK', 'PRECIO NETO', 'TRANSITO'}
                 if tp_diciembre.issubset(encabezados) or hp_impresion.issubset(encabezados):
