@@ -208,6 +208,7 @@ def _leer_ofertas_web(archivo, fecha, hojas_seleccionadas=None):
         encontrada = False
         for inicio, fila in bruto.iterrows():
             columnas = [normalizar_texto_columna(v) for v in fila]
+            columnas = ['OFERTA WEB DESDE 1 UNID.' if c == 'OFERTA BLACK DESDE 1 UNID.' else c for c in columnas]
             if not set(requeridas).issubset(columnas):
                 continue
             if any(columnas.count(c) != 1 for c in requeridas):
@@ -245,7 +246,7 @@ def _leer_ofertas_web(archivo, fecha, hojas_seleccionadas=None):
     resultado = pd.concat(salida, ignore_index=True)
     resultado.attrs['currency_policy'] = 'USD_ONLY'
     return resultado, leidos, ('Ingram Ofertas Web: SKU IM, Modelo como PN, Inv Libre; '
-                              'oferta desde 1 unidad y vigencia del proveedor. Precio desde 10 unidades excluido.')
+                              'oferta desde 1 unidad y vigencia del proveedor. Precios por volumen (5 o 10 unidades) excluidos.')
 
 
 def _leer_epson_inventario(archivo, fecha, moneda, hojas_seleccionadas=None):

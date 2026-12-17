@@ -7,7 +7,8 @@ import re
 def sugerir_hojas(nombres, proveedor):
     """En libros mixtos, sugiere solo hojas identificadas para el proveedor."""
     patrones = {'Ingram': r'\b(?:INGRAM(?: MICRO)?|IM)\b',
-                'Tecnoglobal': r'\b(?:TECNO\s*GLOBAL|TG)\b'}
+                'Tecnoglobal': r'\b(?:TECNO\s*GLOBAL|TG)\b',
+                'Nexsys': r'\b(?:NEXSYS|NX)\b'}
     identificadas = {p: [n for n in nombres if re.search(patron, n, re.I)]
                     for p, patron in patrones.items()}
     if sum(bool(hojas) for hojas in identificadas.values()) > 1:
