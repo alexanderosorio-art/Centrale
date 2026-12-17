@@ -1,7 +1,7 @@
 """Reglas de Ingram. No se infieren datos de producto ausentes."""
 import pandas as pd
 from table_reader import ReglasTabla, leer_tablas, PRECIOS, PART_NUMBERS
-from common import normalizar_productos, normalizar_texto_columna
+from common import normalizar_productos, normalizar_texto_columna, limpiar_numero
 from file_readers import leer_hoja_xlsx_con_datos, obtener_nombres_hojas
 from catalog_lookup import resolver_por_catalogo
 
@@ -248,7 +248,62 @@ def _leer_ofertas_web(archivo, fecha, hojas_seleccionadas=None):
                               'oferta desde 1 unidad y vigencia del proveedor. Precio desde 10 unidades excluido.')
 
 
+def _leer_epson_inventario(archivo, fecha, moneda, hojas_seleccionadas=None):
+    nombres = obtener_nombres_hojas(archivo) if hojas_seleccionadas is None else hojas_seleccionadas
+    salida, usadas, leidos = [], [], 0
+    for nombre in nombres:
+        bruto = leer_hoja_xlsx_con_datos(archivo, nombre)
+        for inicio, fila in bruto.iterrows():
+            cols = [normalizar_texto_columna(v) for v in fila]
+            exportado = {'SKU', 'PART NUMBER', 'DESCRIPCION', 'INVENTARIO DISPONIBLE', 'MONEDA', 'PRECIO UNITARIO'}
+            actual = {'MATERIAL', 'MANUFACTURER PART NU', 'MATERIAL DESCRIPTION', 'NET AVAILABLE QTY', 'PRECIO'}
+            es_exportado = exportado.issubset(cols)
+            if not es_exportado and not actual.issubset(cols):
+                continue
+            requeridas = exportado if es_exportado else actual
+            if any(cols.count(c) != 1 for c in requeridas):
+                raise ValueError(f'Ingram: encabezados duplicados en {nombre}.')
+            datos = bruto.iloc[inicio + 1:].dropna(how='all')
+            def campo(c):
+                return datos.iloc[:, cols.index(c)]
+            codigo, pn, descripcion, stock, precio = (('SKU', 'PART NUMBER', 'DESCRIPCION', 'INVENTARIO DISPONIBLE', 'PRECIO UNITARIO')
+                if es_exportado else ('MATERIAL', 'MANUFACTURER PART NU', 'MATERIAL DESCRIPTION', 'NET AVAILABLE QTY', 'PRECIO'))
+            codigos = campo(codigo).map(lambda v: str(int(v)) if isinstance(v, (int, float)) and pd.notna(v) and float(v).is_integer() else v)
+            base = pd.DataFrame({'SKU': codigos, 'venta neto usd': campo(precio).map(limpiar_numero),
+                                 'stock actual': pd.to_numeric(campo(stock), errors='coerce')}, index=datos.index)
+            resultado = normalizar_productos(base, fecha)
+            for destino, origen in [('mpn', pn), ('name', descripcion)]:
+                resultado[destino] = campo(origen).loc[resultado.index].fillna('').astype(str).str.strip()
+            if es_exportado:
+                monedas = campo('MONEDA').loc[resultado.index].map(normalizar_texto_columna)
+                if not monedas.isin(['USD', 'CLP']).all():
+                    raise ValueError('Ingram: hay productos con moneda ausente o no reconocida.')
+                resultado['currency'] = monedas
+                if 'MARCA' in cols:
+                    resultado['brand'] = campo('MARCA').loc[resultado.index].fillna('').astype(str).str.strip()
+            else:
+                resultado['currency'] = moneda
+            salida.append(resultado)
+            usadas.append(nombre)
+            leidos += len(datos)
+            break
+        else:
+            archivo.seek(0)
+            return None
+    archivo.seek(0)
+    if not salida:
+        return None
+    resultado = pd.concat(salida, ignore_index=True)
+    resultado.attrs['currency_policy'] = 'SOURCE'
+    return resultado, leidos, ('Ingram inventario: ' + ', '.join(usadas) +
+        '. Stock desde Inventario Disponible o Net Available Qty; Cantidad no se usa. Moneda explícita conservada; Stock Actual usa la moneda seleccionada.')
+
+
 def leer(archivo, fecha, moneda, permitir_pn=False, hojas_seleccionadas=None):
+    if archivo.name.lower().endswith('.xlsx'):
+        resultado = _leer_epson_inventario(archivo, fecha, moneda, hojas_seleccionadas)
+        if resultado is not None:
+            return resultado
     if archivo.name.lower().endswith(('.xlsx', '.xls')):
         resultado = _leer_ofertas_web(archivo, fecha, hojas_seleccionadas)
         if resultado is not None:
